@@ -2,6 +2,7 @@
 .pio
 sdkconfig.energytrack_fw
 sdkconfig.energytrack_selftest
+sdkconfig.energytrack_demo
 sdkconfig.*.old
 dependencies.lock
 managed_components

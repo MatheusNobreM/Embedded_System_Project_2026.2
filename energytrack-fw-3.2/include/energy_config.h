@@ -61,4 +61,31 @@
 #define CFG_POWER_HOLD_S             10u     /* ... por 10 s seguidos */
 #define CFG_POWER_CLEAR_PCT          95u     /* alerta some abaixo de 95% do limite */
 
+/* ------------------------------------------------------------------------- */
+/* Perfil de demonstração (pio run -e energytrack_demo)                      */
+/* ------------------------------------------------------------------------- */
+/*
+ * Mesmo firmware, com limites que uma bancada só de lâmpadas alcança em
+ * poucos minutos: um LED (~9 W) e uma halógena de 60-100 W. Os valores de
+ * cima continuam valendo no energytrack_fw; aqui só se sobrescrevem estes.
+ */
+#if defined(ET_DEMO) && ET_DEMO
+#undef  CFG_PF_MIN_POWER_DW
+#define CFG_PF_MIN_POWER_DW          50      /* FP avaliado a partir de 5 W: o LED já entra */
+#undef  CFG_SPIKE_WARMUP
+#define CFG_SPIKE_WARMUP             10      /* linha de base em 10 s */
+#undef  CFG_SPIKE_MIN_STEP_DW
+#define CFG_SPIKE_MIN_STEP_DW        300     /* salto mínimo de 30 W: ligar a halógena */
+#undef  CFG_DAY_LENGTH_S
+#define CFG_DAY_LENGTH_S             3600u   /* "dia" de 1 h (cabe na apresentação) */
+#undef  CFG_DAILY_GOAL_MWH
+#define CFG_DAILY_GOAL_MWH           5000u   /* meta: 5 Wh (~5 min de halógena de 60 W) */
+#undef  CFG_GOAL_MIN_ELAPSED_S
+#define CFG_GOAL_MIN_ELAPSED_S       60u     /* projeção depois de 1 min */
+#undef  CFG_POWER_LIMIT_DW
+#define CFG_POWER_LIMIT_DW           400u    /* limite: 40 W ... */
+#undef  CFG_POWER_HOLD_S
+#define CFG_POWER_HOLD_S             5u      /* ... por 5 s seguidos */
+#endif
+
 #endif /* ENERGY_CONFIG_H */

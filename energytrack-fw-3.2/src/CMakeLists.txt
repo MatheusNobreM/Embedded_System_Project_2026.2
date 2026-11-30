@@ -50,3 +50,9 @@ idf_component_register(
 
 # Avisos rigorosos só nos fontes do projeto: o ESP-IDF compila junto, mas não é nosso.
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra)
+
+# ET_DEMO=1 (ambiente energytrack_demo): limites reduzidos para a bancada de
+# lâmpadas; os valores ficam no fim de include/energy_config.h.
+if(ET_DEMO)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE ET_DEMO=1)
+endif()
