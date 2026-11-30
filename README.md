@@ -136,8 +136,10 @@ O protótipo tem finalidade acadêmica e não substitui instrumentos certificado
 
 Projeto desenvolvido por estudantes de Engenharia da Computação da UFC — Campus Quixadá.
 
+- Ana Beatriz Leite Damascena
 - Maria Eduarda Almeida Rodrigues
-- Demais integrantes: completar antes da entrega.
+- Matheus Moreira Nobre
+- Nathalia de Oliveira Lima
 
 **Disciplina:** Sistemas Embarcados — 2026.2
 
