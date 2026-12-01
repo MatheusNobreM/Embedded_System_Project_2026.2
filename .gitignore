@@ -1,2 +1,6 @@
-# Ferramentas locais do Claude Code (skills e configurações): ficam só no disco
+# Ferramentas locais (skill do Claude Code e artefatos do onp-spec)
 .claude/
+.spec/
+
+# Configuração local: Wi-Fi, senha, IP do PC (modelo versionado: .env.example)
+.env

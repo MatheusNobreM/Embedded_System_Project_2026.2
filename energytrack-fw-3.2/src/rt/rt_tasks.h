@@ -17,7 +17,6 @@
 
 typedef enum {
     RT_TASK_PROC = 0,
-    RT_TASK_ADC,
     RT_TASK_PZEM,
     RT_TASK_STATUS,
     RT_TASK_REPORT,
@@ -36,7 +35,14 @@ typedef struct {
 
 extern const rt_task_param_t RT_TASKS[RT_TASK_COUNT];
 
-/* Interrupções + kernel (tick, USB, DMA, timer, CYW43) como tarefa de prioridade máxima. */
+/* Interrupções + kernel do núcleo 1 (tick, UARTs, gptimer) como tarefa de prioridade máxima. */
 extern const rt_task_param_t RT_ISR_LOAD;
+
+/*
+ * Tarefa net, no NÚCLEO 0 (Wi-Fi e envio ao backend). Fica fora de RT_TASKS
+ * porque não disputa o núcleo 1: não entra na análise de tempo de resposta
+ * nem no aceite de tempo real (soft). Aparece no diagrama com estes números.
+ */
+extern const rt_task_param_t RT_NET_TASK;
 
 #endif /* RT_TASKS_H */
