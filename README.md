@@ -7,7 +7,7 @@
 
 ## Sobre o projeto
 
-O EnergyTrack é um sistema embarcado de monitoramento de grandezas elétricas, desenvolvido no contexto da disciplina de Sistemas Embarcados do curso de Engenharia da Computação da Universidade Federal do Ceará (UFC), Campus Quixadá, no semestre 2026.2.
+O **EnergyTrack** é um sistema embarcado de monitoramento de consumo de energia, desenvolvido no contexto da disciplina de Sistemas Embarcados do curso de Engenharia da Computação da Universidade Federal do Ceará (UFC), Campus Quixadá, no semestre 2026.2.
 
 O sistema integra um ESP32, um módulo medidor PZEM-004T v3, um backend e um aplicativo Android, permitindo acompanhar o consumo de uma carga elétrica. Uma lâmpada é utilizada como carga de demonstração do protótipo.
 
@@ -46,7 +46,16 @@ A interface UART2 utiliza GPIO17 (TX) e GPIO16 (RX), conforme a configuração c
 
 ## Grandezas elétricas
 
-O PZEM-004T v3 permite medir tensão (V), corrente (A), potência ativa (W), energia acumulada (kWh), frequência (Hz) e fator de potência. A disponibilidade de cada grandeza no aplicativo depende da implementação da API e da interface.
+O PZEM-004T v3 permite medir:
+
+- Tensão (V);
+- Corrente (A);
+- Potência ativa (W);
+- Energia acumulada (kWh);
+- Frequência (Hz);
+- Fator de potência.
+
+A disponibilidade de cada grandeza no aplicativo depende da implementação da API e da interface.
 
 ## Tecnologias
 
@@ -65,41 +74,113 @@ O PZEM-004T v3 permite medir tensão (V), corrente (A), potência ativa (W), ene
 
 ```bash
 git clone https://github.com/MatheusNobreM/Embedded_System_Project_2026.2.git
+
 cd Embedded_System_Project_2026.2
 ```
 
-Utilize a branch que contém a versão integrada do projeto.
+### 2. Configurar as variáveis de ambiente
 
-### 2. Firmware
+Antes de executar o projeto, crie o arquivo `.env` na raiz do repositório.
 
-Abra a pasta que contém o arquivo `platformio.ini` no VS Code com PlatformIO. Configure as credenciais Wi-Fi e o endereço do backend conforme o código. Com o ESP32 conectado por USB, execute no diretório do firmware:
+**Linux, macOS ou Git Bash:**
+
+```bash
+cp .env.example .env
+```
+
+**Windows (PowerShell):**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Edite o arquivo `.env` e configure as variáveis necessárias.
+
+#### Principais configurações
+
+| Variável | Descrição |
+|---|---|
+| `ET_WIFI_SSID` | Nome da rede Wi-Fi de 2,4 GHz |
+| `ET_WIFI_SENHA` | Senha da rede Wi-Fi |
+| `ET_IP_DO_PC` | IP do computador que executa o backend |
+| `ET_PORTA` | Porta HTTP do backend |
+| `ET_BACKEND_URL` | URL completa do backend (opcional) |
+| `ET_BANCO` | Caminho do banco SQLite (opcional) |
+
+#### Configurações adicionais
+
+O arquivo `.env` também permite configurar parâmetros relacionados ao monitoramento:
+
+- Tensão nominal da rede;
+- Frequência mínima e máxima;
+- Fator de potência mínimo;
+- Quantidade de leituras para acionamento de alertas;
+- Limites de potência;
+- Detecção de falhas do sensor;
+- Meta diária de consumo;
+- Projeção de consumo;
+- Intervalos de leitura e tratamento de lacunas.
+
+Os parâmetros opcionais comentados utilizam os valores padrão definidos no firmware.
+
+> **Importante:** o arquivo `.env` contém credenciais e configurações locais. Ele não deve ser enviado ao GitHub. Utilize o `.env.example` para disponibilizar apenas um modelo de configuração sem informações privadas.
+
+#### Onde as variáveis são utilizadas
+
+- **Placa ESP32:** o build do PlatformIO (`pio run`) lê o `.env` e grava os valores no firmware. Caso o arquivo seja alterado, é necessário compilar e gravar a placa novamente.
+- **Backend:** utilizado na execução de `uv run energytrack-backend`, dentro da pasta `backend/`.
+- **Docker:** utilizado na execução de `docker compose up`, na raiz do repositório.
+- **Backend de teste:** utilizado pelo script `node tools/backend-teste.mjs`, dentro de `energytrack-fw-3.2/`.
+
+### 3. Executar o backend
+
+Acesse a pasta do backend:
+
+```bash
+cd backend
+```
+
+Execute o serviço:
+
+```bash
+uv run energytrack-backend
+```
+
+O backend disponibiliza a API para receber e fornecer as medições realizadas pelo ESP32.
+
+Para execução por Docker, utilize:
+
+```bash
+docker compose up --build
+```
+
+### 4. Executar o firmware
+
+Na raiz do projeto, compile o firmware utilizando o PlatformIO:
 
 ```bash
 pio run
-pio run -t upload
+```
+
+Após a compilação, grave o firmware na placa ESP32:
+
+```bash
+pio run --target upload
+```
+
+Verifique a comunicação serial para acompanhar o funcionamento do dispositivo:
+
+```bash
 pio device monitor
 ```
 
-### 3. Backend
+> Consulte a configuração do ambiente PlatformIO e os ambientes disponíveis no arquivo `platformio.ini` antes de executar os comandos.
 
-No diretório do backend, crie um ambiente virtual Python e instale as dependências declaradas pelo projeto.
+### 5. Executar o aplicativo Android
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
+Abra o projeto no Android Studio, sincronize as dependências Gradle e configure a URL do backend com o IP acessível do computador servidor.
 
-Caso exista `requirements.txt`, execute `pip install -r requirements.txt`. Inicie a aplicação FastAPI com o módulo ASGI definido no código, usando o host `0.0.0.0` e a porta `8000`. Por exemplo, se o módulo for `main.py` e a instância se chamar `app`:
-
-```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-A documentação interativa padrão do FastAPI pode ser acessada em `http://localhost:8000/docs`, se habilitada.
-
-### 4. Aplicativo Android
-
-Abra o projeto no Android Studio, sincronize as dependências Gradle e configure a URL do backend com o IP acessível do computador servidor. Execute o aplicativo em um dispositivo Android ou emulador.
+Execute o aplicativo em um dispositivo Android ou emulador.
 
 Para os testes em rede local, confirme a conectividade entre ESP32, servidor e aplicativo. Não publique senhas ou credenciais no repositório.
 
@@ -119,18 +200,22 @@ Os resultados, registros e evidências devem ser adicionados à documentação a
 
 Documentos previstos para a entrega final, na pasta `docs/`:
 
-- `arquitetura.md`: arquitetura e fluxo de dados.
-- `hardware.md`: componentes, pinagem, esquema elétrico e segurança.
-- `firmware.md`: organização do código, tarefas FreeRTOS e comunicação.
-- `backend.md`: endpoints, formatos de dados e tratamento de erros.
-- `aplicativo.md`: telas, integração e utilização.
-- `instalacao.md`: configuração e reprodução do protótipo.
-- `testes.md`: procedimentos, resultados e evidências.
-- `requisitos.md`: requisitos funcionais e não funcionais.
+| Arquivo | Descrição |
+|---|---|
+| `arquitetura.md` | Arquitetura e fluxo de dados |
+| `hardware.md` | Componentes, pinagem, esquema elétrico e segurança |
+| `firmware.md` | Organização do código, tarefas FreeRTOS e comunicação |
+| `backend.md` | Endpoints, formatos de dados e tratamento de erros |
+| `aplicativo.md` | Telas, integração e utilização |
+| `instalacao.md` | Configuração e reprodução do protótipo |
+| `testes.md` | Procedimentos, resultados e evidências |
+| `requisitos.md` | Requisitos funcionais e não funcionais |
 
 ## Limitações e trabalhos futuros
 
-O protótipo tem finalidade acadêmica e não substitui instrumentos certificados de medição elétrica. Possíveis evoluções incluem monitoramento de múltiplas cargas, histórico de consumo, estimativa de custos e alertas de consumo, conforme os recursos já implementados ou planejados pela equipe.
+O protótipo tem finalidade acadêmica e não substitui instrumentos certificados de medição elétrica.
+
+Possíveis evoluções incluem monitoramento de múltiplas cargas, histórico de consumo, estimativa de custos e alertas de consumo, conforme os recursos já implementados ou planejados pela equipe.
 
 ## Equipe
 
@@ -151,4 +236,6 @@ Projeto desenvolvido por estudantes de Engenharia da Computação da UFC — Cam
 - [FastAPI](https://fastapi.tiangolo.com/)
 - [Android Developers](https://developer.android.com/)
 
-Adicionar o manual da variante exata do PZEM-004T utilizada no protótipo.
+---
+
+**Observação:** adicionar à documentação o manual técnico correspondente à variante exata do PZEM-004T utilizada no protótipo.
