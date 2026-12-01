@@ -69,7 +69,7 @@ cada 1 ms (5% da CPU). A `net` roda no **núcleo 0**, junto das tarefas do
 ESP-IDF (esp_timer, IPC, laço de eventos, Wi-Fi e lwIP, todas presas lá pelo
 `sdkconfig.defaults`). Ela não disputa a CPU das tarefas acima e por isso fica
 fora da análise (`RT_NET_TASK`, separada de `RT_TASKS`). A suspensão de 3 s é o
-limite de espera pela resposta HTTP. Sem SSID ou URL no menuconfig ela nem é
+limite de espera pela resposta HTTP. Sem SSID ou URL no `.env` ela nem é
 criada. A rede também não grava nada na flash: uma gravação desliga o cache e
 pausaria os **dois** núcleos. A tarefa `init` (prioridade 10,
 núcleo 1) só existe no boot: liga o console, o LED e a UART2, cria filas e

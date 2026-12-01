@@ -6,10 +6,25 @@ placas, leitura atual e histórico de um período. Roda no PC, na mesma rede da
 placa, e foi pensado para demonstrações de até 1 h.
 
 A placa não muda nada: ela já manda `POST /api/leituras` com o JSON do
-contrato (README do firmware, seção 6). A porta padrão é a mesma do backend de
-teste (8080), então a URL do menuconfig continua a mesma.
+contrato (README do firmware, seção 6). Placa e backend leem o **mesmo `.env`**
+da raiz do repositório (modelo em [`../.env.example`](../.env.example)), então a
+URL gravada na placa e a porta do backend sempre batem.
 
-## Instalar
+## Configurar: o .env da raiz
+
+O backend lê do `.env` da raiz:
+
+| Variável | O que faz | Sem ela |
+|---|---|---|
+| `ET_PORTA` | porta HTTP (a mesma que a placa usa) | 8080 |
+| `ET_BANCO` | arquivo SQLite (relativo a `backend/`) | `dados/energytrack.db` |
+| `ET_IP_DO_PC` | IP deste PC: o backend mostra a URL que a placa usa e avisa se o IP mudou | só lista os IPs do PC |
+| `ET_BACKEND_URL` | URL completa da placa, no lugar de IP e porta: o backend confere a porta | — |
+
+Ordem de quem vale: argumento (`--porta`, `--banco`) > variável de ambiente >
+`.env` > padrão. Valor vazio conta como ausente.
+
+## Subir com uv
 
 Precisa só do [uv](https://docs.astral.sh/uv/getting-started/installation/).
 Ele baixa o Python 3.12 e as dependências sozinho. No Windows:
@@ -18,29 +33,33 @@ Ele baixa o Python 3.12 e as dependências sozinho. No Windows:
 winget install --id=astral-sh.uv -e
 ```
 
-## Subir
-
 Dentro de `backend/`:
 
 ```bash
-uv run energytrack-backend                       # porta 8080, banco em dados/energytrack.db
-uv run energytrack-backend --porta 9000          # outra porta
-uv run energytrack-backend --banco demo-1.db     # outro arquivo de banco (ou a variável ET_BANCO)
+uv run energytrack-backend                       # porta e banco do .env (ou 8080 e dados/energytrack.db)
+uv run energytrack-backend --porta 9000          # outra porta (a placa precisa da mesma: ET_PORTA)
+uv run energytrack-backend --banco demo-1.db     # outro arquivo de banco
 ```
 
-Ao subir, ele aplica as migrações do banco e imprime a URL para a placa:
+Ao subir, ele aplica as migrações do banco e imprime de onde veio a
+configuração e a URL da placa:
 
 ```text
 EnergyTrack backend na porta 8080
+  configuração: ...\energytrack-fw-wps3.2\.env
   banco: ...\backend\dados\energytrack.db (migrações na versão 0001)
-  URL para o menuconfig (CONFIG_ET_BACKEND_URL): http://192.168.0.10:8080/api/leituras
+  URL que a placa usa (do .env): http://192.168.0.10:8080/api/leituras
+  URL para a placa neste PC: http://192.168.0.10:8080/api/leituras
+  API para o app: http://192.168.0.10:8080
   documentação da API: http://localhost:8080/docs
 Ctrl+C para parar.
 [14:03:05] et-a4cf12345678 seq=121 t=602s | V=221.3 I=1.234 P=271.9 W f=60.0 FP=0.98 | dia=45.312 Wh meta=OK | anomalias=-
 ```
 
-- Coloque a URL impressa em `CONFIG_ET_BACKEND_URL` (README do firmware,
-  seção 6) e grave a placa. O PC e a placa precisam estar na **mesma rede**.
+- Se aparecer um `AVISO`, a placa não vai chegar aqui: a porta do backend é
+  diferente da do `.env`, ou o `ET_IP_DO_PC` não é mais o IP deste PC (o IP
+  mudou). Corrija o `.env` e grave a placa de novo. O PC e a placa precisam
+  estar na **mesma rede**.
 - No Windows, permita o Python no firewall quando ele perguntar (rede
   privada). Sem isso, a placa conta falhas do tipo `rede` na linha `rede:`.
 - Não rode o backend de teste (`node tools/backend-teste.mjs`) ao mesmo tempo
@@ -51,6 +70,29 @@ Ctrl+C para parar.
 O banco fica em `backend/dados/` (fora do git). Para começar uma
 demonstração do zero, pare o backend e apague o arquivo, ou use `--banco`
 com outro nome.
+
+## Subir com Docker
+
+Sem instalar Python nem uv: só o Docker (Docker Desktop no Windows). Na
+**raiz** do repositório, com o `.env` preenchido:
+
+```bash
+docker compose up --build        # API em http://localhost:<ET_PORTA>; Ctrl+C para parar
+docker compose up -d --build     # o mesmo, em segundo plano (docker compose logs -f para ver)
+docker compose down              # para; as leituras continuam no volume "dados"
+docker compose down -v           # para e apaga o banco (demonstração do zero)
+```
+
+- O compose lê o `.env` da raiz e passa ao container só `ET_PORTA`,
+  `ET_IP_DO_PC` e `ET_BACKEND_URL`: a senha do Wi-Fi não entra nele.
+- O container escuta na `ET_PORTA`, a mesma de fora, então a URL da placa é
+  a mesma com uv ou com Docker. A placa e o app usam o **IP do PC**
+  (`ET_IP_DO_PC`), nunca o IP interno do container (172.x), e o backend avisa
+  isso ao subir.
+- No Windows, permita o Docker Desktop no firewall (rede privada) para a placa
+  alcançar a porta.
+- A imagem (`backend/Dockerfile`) instala exatamente o `uv.lock` e roda sem
+  root. Mudou o código? `docker compose up --build` refaz a imagem.
 
 ## API
 
@@ -157,6 +199,7 @@ O código é dividido em camadas, e as dependências só descem:
 
 ```text
 pyproject.toml, uv.lock            projeto e dependências travadas (uv)
+Dockerfile, .dockerignore          imagem do backend (subida pelo ../docker-compose.yml, com o .env da raiz)
 alembic.ini, alembic/              migrações (versions/0001_leituras.py cria a tabela)
 energytrack_backend/
   __main__.py                      comando energytrack-backend (porta, banco, URL para a placa)
@@ -178,11 +221,13 @@ energytrack_backend/
     leituras.py, sistema.py        saídas: LeituraGuardada, Dispositivo, erros, resumo
   models/leitura.py                tabela leituras (ORM)
   db/                              base ORM, sessão, migrações chamadas pelo código
-  core/                            config (porta, banco), relógio UTC, erros do domínio
+  core/                            config (.env: porta, banco, URL da placa), relógio UTC, erros do domínio
 tests/
   test_receber.py, test_consultar.py, test_execucao.py   a API de ponta a ponta (backend-api)
   test_servicos.py                 as regras isoladas, com repositório em memória
   test_contrato_api.py             retrato das rotas (openapi_rotas.json): a API não muda sem querer
+  test_config_env.py               porta, banco e URL da placa vindos do .env (configuracao-env)
+  docker.spec.test.mjs             sobe o docker compose de verdade (precisa do Docker rodando)
   backend-api.spec.test.mjs        ponte para o onp-spec (roda o pytest com os JSON do código em C da placa)
 ```
 
@@ -197,4 +242,5 @@ da placa e conferem banco, recusas e consultas; os de serviço rodam as regras
 sem banco e sem HTTP. Pela raiz do repositório, o `verify`
 do onp-spec roda o mesmo pytest pela ponte. A ponte gera os JSON pelo teste em
 C da telemetria do firmware, então precisa do `gcc` no PATH, como os testes
-do firmware.
+do firmware. Os testes não leem o `.env` de quem roda. O teste do Docker
+(`docker.spec.test.mjs`) precisa do Docker rodando.

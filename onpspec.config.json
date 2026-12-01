@@ -14,7 +14,9 @@
     "energytrack-fw-3.2/CMakeLists.txt",
     "energytrack-fw-3.2/platformio.ini",
     "energytrack-fw-3.2/sdkconfig.defaults",
-    "backend/**"
+    "backend/**",
+    ".env.example",
+    "docker-compose.yml"
   ],
   "ignoreGlobs": [
     "node_modules/**",
@@ -31,6 +33,7 @@
     "backend/.venv/**",
     "backend/dados/**",
     "**/__pycache__/**",
-    "backend/.pytest_cache/**"
+    "backend/.pytest_cache/**",
+    "energytrack-fw-3.2/config-gerada/**"
   ]
 }

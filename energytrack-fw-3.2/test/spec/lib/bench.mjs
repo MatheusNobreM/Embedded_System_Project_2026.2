@@ -142,7 +142,7 @@ export function telemetryBenchProblems(log, jsonl, hardTasks, problemasDoContrat
 
   const net = parseLastNetLine(log);
   if (!net) problems.push('serial: nenhuma linha "rede:" no log (o firmware gravado é de antes da telemetria?)');
-  else if (net.desligada !== undefined) problems.push(`serial: a rede estava desligada (${net.desligada}): configure o Wi-Fi e a URL no menuconfig`);
+  else if (net.desligada !== undefined) problems.push(`serial: a rede estava desligada (${net.desligada}): configure o Wi-Fi e a URL no .env da raiz`);
   else {
     if (net.wifi !== 'conectado') problems.push('serial: o último relatório mostra o Wi-Fi desconectado');
     if (net.ok === 0) problems.push('serial: nenhum envio ok ao backend');

@@ -23,15 +23,17 @@ função explicados em detalhe: [docs/guia-do-codigo.md](docs/guia-do-codigo.md)
 ## Estrutura
 
 ```
-platformio.ini              dois ambientes (energytrack_fw e energytrack_selftest), ESP-IDF 6.1,
-                            partição de 1,5 MB para a aplicação
+platformio.ini              ambientes energytrack_fw, energytrack_selftest e energytrack_demo, ESP-IDF 6.1,
+                            partição de 1,5 MB para a aplicação; roda tools/env_pio.py antes do build
 CMakeLists.txt              projeto ESP-IDF
 sdkconfig.defaults          240 MHz, tick de 1 kHz, console na UART0; rede no núcleo 0, sem gravar na flash
+../.env                     a configuração (Wi-Fi, IP do PC, porta, limites); modelo em ../.env.example
+config-gerada/et_env.h      gerado do .env a cada build (fora do git: tem a senha do Wi-Fi)
 include/board_pins.h        mapa de pinos (fonte única; sem dependência do SDK)
 include/board_resources.h   UART2/console/GPIO do ESP-IDF + trava contra console na UART do PZEM
-include/energy_config.h     metas e limiares (tensão 220/127 V, meta, limite...)
+include/env_config.h        traz o header gerado do .env (sem ele: rede desligada e os padrões)
+include/energy_config.h     padrões das metas e limiares (o .env vale sobre eles)
 src/CMakeLists.txt          componente principal: escolhe as fontes de cada firmware (ET_APP)
-src/Kconfig.projbuild       menu "EnergyTrack - telemetria" do menuconfig (Wi-Fi e URL do backend)
 src/hal/                    board_init (console, UART2, LED), pzem_modbus/pzem_link,
                             acq_timer (gptimer de 1 s), wifi_link (Wi-Fi), http_post (POST)
 src/proc/                   C puro: energy, goal, anomaly, processing, telemetry (JSON e contadores)
@@ -43,6 +45,8 @@ test/spec/*.spec.test.mjs   ponte node:test <-> critérios de aceite do onp-spec
 test/bench/                 log serial da prova de bancada e o que o backend de teste recebeu
 tools/capturar-serial.ps1   captura o log do DevKit pela ponte USB-serial
 tools/backend-teste.mjs     backend de teste (Node, sem dependências): recebe e confere o JSON
+tools/env_config.py         lê e confere o .env e monta o header (Python puro, testado no PC)
+tools/env_pio.py            extra_script do PlatformIO: chama o env_config.py antes de cada build
 ```
 
 ## Ligação
@@ -190,40 +194,55 @@ Wi-Fi ou o backend caírem, a placa só conta a falha e tenta de novo no ciclo
 seguinte. Sem SSID ou URL configurados (o padrão do repositório), o firmware
 roda sem rede e o relatório mostra `rede: desligada (sem SSID)`.
 
-### Configurar o Wi-Fi e a URL
+### Configurar o Wi-Fi e a URL: o arquivo .env
 
-Os valores ficam em `sdkconfig.energytrack_fw`, que o git **não** versiona:
-SSID e senha nunca vão para o repositório. Duas formas de preencher:
+Tudo fica no **`.env` da raiz do repositório**, o mesmo que o backend e o
+Docker leem. O git **não** versiona o `.env`, então SSID e senha nunca vão para
+o repositório. Copie o modelo e preencha (o `.env.example` explica cada
+variável):
 
-- **Editando o arquivo.** Depois do primeiro build ele existe; troque as três
-  linhas e compile de novo:
+```powershell
+Copy-Item ..\.env.example ..\.env      # na pasta energytrack-fw-3.2 (Git Bash: cp ../.env.example ../.env)
+```
 
-  ```text
-  CONFIG_ET_WIFI_SSID="REDE"
-  CONFIG_ET_WIFI_PASSWORD="SENHA"
-  CONFIG_ET_BACKEND_URL="http://192.168.0.10:8080/api/leituras"
-  ```
+```ini
+ET_WIFI_SSID=MinhaRede
+ET_WIFI_SENHA=minhasenha
+ET_IP_DO_PC=192.168.0.10     # vazio = o IP do PC que compila
+ET_PORTA=8080
+```
 
-- **Pelo menuconfig:** `pio run -e energytrack_fw -t menuconfig` → menu
-  **EnergyTrack - telemetria** (use um terminal comum, fora do VS Code, se a
-  tela sair embaralhada).
+A cada build, `tools/env_pio.py` lê o `.env` e grava `config-gerada/et_env.h`
+(também fora do git), com a URL `http://<ET_IP_DO_PC>:<ET_PORTA>/api/leituras`.
+O começo do build mostra o que foi usado, sem a senha:
+
+```text
+[.env] Wi-Fi: 'MinhaRede' (senha com 10 caracteres)
+[.env] backend: http://192.168.0.10:8080/api/leituras (ET_IP_DO_PC + ET_PORTA)
+```
+
+- **Mudou o `.env`? Compile e grave de novo** (`pio run -e energytrack_fw -t
+  upload`): a placa não lê o arquivo, os valores entram no firmware. Só o que
+  depende do `.env` é recompilado.
+- Valor inválido (senha com menos de 8 caracteres, URL sem `http://`, número
+  fora da faixa) para o build com uma mensagem `[.env] erro: ...` que diz a
+  variável.
+- `ET_BACKEND_URL` preenchida vale no lugar de IP e porta (por exemplo um
+  backend em `https://`, com certificado de uma CA pública).
+- Sem `.env`, ou com `ET_WIFI_SSID` vazio, o firmware roda sem rede.
 
 A rede precisa ser de **2,4 GHz** e WPA2-Personal, ou aberta. O ESP32 não usa
 5 GHz, e redes corporativas como a eduroam não funcionam. O hotspot do celular
-serve. A URL pode ser `http://` (rede local) ou `https://` (certificado de uma
-CA pública).
-
-> Se você apagar o `sdkconfig.energytrack_fw` para ele pegar mudanças do
-> `sdkconfig.defaults`, preencha as três linhas de novo. O teste do critério
-> AC-026 avisa quando esse arquivo é de antes da rede.
+serve.
 
 ### Backend de verdade
 
 O backend que guarda as leituras e serve a API do app fica em
-[`../backend/`](../backend/README.md) (FastAPI + SQLite). Na raiz do
-repositório, dentro de `backend/`: `uv run energytrack-backend`. Ele usa a
-mesma rota e a mesma porta (8080) do backend de teste e imprime a URL para o
-menuconfig. Não rode os dois ao mesmo tempo.
+[`../backend/`](../backend/README.md) (FastAPI + SQLite). Dentro de
+`backend/`: `uv run energytrack-backend`, ou na raiz `docker compose up
+--build`. Os dois sobem na `ET_PORTA` do mesmo `.env`, então a URL gravada na
+placa já aponta para ele. Não rode o backend de verdade e o de teste ao mesmo
+tempo.
 
 ### Backend de teste
 
@@ -232,11 +251,11 @@ use o backend de teste, em Node e sem dependências. No PC conectado à **mesma 
 `energytrack-fw-3.2`:
 
 ```bash
-node tools/backend-teste.mjs            # porta 8080
+node tools/backend-teste.mjs            # porta ET_PORTA do .env (ou 8080)
 ```
 
-Ele imprime a URL a configurar (`http://<ip-do-pc>:8080/api/leituras`) e, a
-cada envio, uma linha com a leitura. Envios fora do contrato recebem `400` com
+Ele imprime a URL da placa neste PC (`http://<ip-do-pc>:<porta>/api/leituras`)
+e, a cada envio, uma linha com a leitura. Envios fora do contrato recebem `400` com
 a lista de problemas, e um `seq` faltando aparece como `!! faltaram N
 envio(s)`. As leituras aceitas vão para `test/bench/telemetria-recebida.jsonl`,
 zerado a cada execução (`--arquivo outro.jsonl` grava em outro lugar). No
@@ -291,10 +310,14 @@ em `ultimo`); `json` = o corpo não coube no buffer (não deveria acontecer).
 
 ## Ajustes
 
-Metas e limiares ficam em `include/energy_config.h`: tensão nominal
-(`CFG_NOMINAL_VOLTAGE` 220 ou 127, faixas do PRODIST), meta diária (5 kWh),
-limite de potência (3000 W por 10 s), frequência e fator de potência.
-Prioridades, períodos e deadlines ficam em `src/rt/rt_tasks.c` (inclusive o
+Metas e limiares se ajustam no `.env` da raiz, em unidades normais: tensão
+nominal (`ET_TENSAO_NOMINAL` 220 ou 127, que escolhe as faixas do PRODIST),
+meta diária (`ET_META_DIARIA_WH`, padrão 5000 Wh), limite de potência
+(`ET_LIMITE_POTENCIA_W` por `ET_LIMITE_POTENCIA_S`, padrão 3000 W por 10 s),
+frequência, fator de potência e os demais (lista completa no `.env.example`).
+O build converte para as unidades internas; variável vazia ou comentada fica
+com o padrão de `include/energy_config.h` (no `energytrack_demo`, com o padrão
+de demonstração). Compile e grave de novo depois de mudar. Prioridades, períodos e deadlines ficam em `src/rt/rt_tasks.c` (inclusive o
 intervalo de envio da `net`, em `RT_NET_TASK`) — mudou lá, atualize
 `docs/diagrama-tarefas.md` (o teste AC-021 confere). Pinos, só em
 `include/board_pins.h` (o teste AC-019 confere as regras do ESP32).

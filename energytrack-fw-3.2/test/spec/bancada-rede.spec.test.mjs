@@ -20,7 +20,7 @@ function hardTasks() {
 }
 
 test('@spec:AC-028 — 10 minutos na bancada enviando ao backend, sem estouro de deadline', () => {
-  const howTo = 'veja test/bench/LEIAME.md: configure o Wi-Fi e a URL no menuconfig, grave o energytrack_fw, ' +
+  const howTo = 'veja test/bench/LEIAME.md: configure o Wi-Fi e a URL no .env da raiz, grave o energytrack_fw, ' +
     'suba o backend de teste (node tools/backend-teste.mjs) e capture o log com tools/capturar-serial.ps1';
   assert.ok(existsSync(BENCH_LOG), `log serial da bancada ainda não capturado (test/bench/serial-bancada.log): ${howTo}`);
   assert.ok(existsSync(RECEIVED), `o backend de teste ainda não gravou test/bench/telemetria-recebida.jsonl: ${howTo}`);

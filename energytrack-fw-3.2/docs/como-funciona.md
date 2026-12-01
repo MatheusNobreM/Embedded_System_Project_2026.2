@@ -127,7 +127,7 @@ Cada envio leva um número `seq` que sobe sempre, então o backend percebe
 quando um envio se perdeu. Se a rede cair, a `net` só conta a falha e tenta de
 novo no ciclo seguinte. O Wi-Fi reconecta sozinho.
 
-Sem SSID ou URL configurados no menuconfig, a `net` nem é criada e o
+Sem SSID ou URL no `.env` da raiz, a `net` nem é criada e o
 relatório mostra `rede: desligada (sem SSID)`.
 
 ## 5. As tarefas
@@ -171,7 +171,7 @@ núcleo 1. O Wi-Fi é a exceção de propósito: quem o liga é a `net`, no núc
 | `proc_task()` | Processa cada leitura e publica a fotografia. |
 | `status_task()` | Acende/apaga o LED conforme o estado. |
 | `report_task()` | Imprime o relatório e decide se já dá `RT PASS`. |
-| `start_network()` | Confere o Wi-Fi e a URL do menuconfig e, se estiverem certos, cria a `net` no núcleo 0. |
+| `start_network()` | Confere o Wi-Fi e a URL que vieram do `.env` e, se estiverem certos, cria a `net` no núcleo 0. |
 | `net_task()` | Liga o Wi-Fi e, a cada 5 s, manda o JSON ao backend e conta o resultado. |
 | `send_sample()` | Põe a amostra na fila da `proc`. Se a fila estiver cheia, conta estouro de quem enviou. |
 | `account_lost()` | Leva para o monitor as liberações que a interrupção não conseguiu entregar. |
@@ -196,7 +196,8 @@ depois de 60 s com no máximo 5% de falhas, diz `SELFTEST PASS`).
 |---|---|
 | `board_pins.h` | **Único lugar com números de pino.** PZEM em GPIO17/GPIO16, LED da placa no GPIO2 e os pinos reservados (flash, console, boot). |
 | `board_resources.h` | Traduz o mapa para os tipos do ESP-IDF (UART2, GPIO). Também **impede a compilação** se alguém mandar o console para a UART do PZEM. |
-| `energy_config.h` | **Todos os limites e metas**: tensão nominal (220 ou 127 V), faixas do PRODIST, meta de 5 kWh/dia, limite de 3000 W por 10 s, frequência e fator de potência. |
+| `energy_config.h` | **Os padrões de todos os limites e metas**: tensão nominal (220 ou 127 V), faixas do PRODIST, meta de 5 kWh/dia, limite de 3000 W por 10 s, frequência e fator de potência. O `.env` da raiz vale sobre eles. |
+| `env_config.h` | Traz o que veio do `.env` (o header que o build gera em `config-gerada/`): Wi-Fi, URL do backend e os limites mudados. |
 
 ### Configuração do ESP-IDF e do build
 
@@ -204,7 +205,6 @@ depois de 60 s com no máximo 5% de falhas, diz `SELFTEST PASS`).
 |---|---|
 | `platformio.ini` | Dois ambientes, um por firmware (`energytrack_fw` e `energytrack_selftest`), com a plataforma espressif32 fixada (ESP-IDF 6.1) e a partição de 1,5 MB para a aplicação (com a rede, o firmware passou de 1 MB). |
 | `sdkconfig.defaults` | CPU a 240 MHz, tick do FreeRTOS de 1 ms, console na UART0 a 115200 bps, detecção de estouro de pilha. Substitui o antigo `FreeRTOSConfig.h`. Para a rede: Wi-Fi e pilha TCP/IP no núcleo 0 e nada gravado na flash. |
-| `src/Kconfig.projbuild` | O menu "EnergyTrack - telemetria" do menuconfig: rede Wi-Fi, senha e URL do backend (vazios = sem rede). |
 | `CMakeLists.txt` e `src/CMakeLists.txt` | Receita do ESP-IDF. O segundo escolhe quais fontes entram em cada firmware. |
 
 ### `src/hal/` — conversa com o hardware
@@ -242,7 +242,7 @@ hora como parâmetro. Por isso rodam igual na placa e no PC, onde são testados.
 | `processing.c` | `proc_on_pzem()` | Distribui cada leitura para energia, meta e anomalias. |
 | | `proc_snapshot()` | Monta a fotografia lida pelo LED e pelo relatório. |
 | | `proc_led_pattern()`, `led_pattern_level()` | Decidem o pisca do LED. |
-| | `proc_default_config()` | Lê os valores de `energy_config.h`. |
+| | `proc_default_config()` | Lê os valores de `energy_config.h` (já com o que veio do `.env`). |
 | `telemetry.c` | `telemetry_build_json()` | Monta o JSON do backend, sem `float` e nunca cortado. |
 | | `telemetry_classify()`, `telemetry_record()` | Decidem se o envio deu certo e contam cada falha pelo motivo. |
 | | `telemetry_check_config()`, `telemetry_format_status()` | Conferem o Wi-Fi e a URL e escrevem a linha `rede:` do relatório. |
@@ -263,7 +263,8 @@ hora como parâmetro. Por isso rodam igual na placa e no PC, onde são testados.
 | `test/spec/*.mjs` | Ligam cada teste a um critério de aceite da especificação (`@spec:AC-xxx`). |
 | `test/bench/` | Onde ficam o log da bancada (prova de 10 min na placa) e o que o backend de teste recebeu. |
 | `tools/capturar-serial.ps1` | Reinicia o DevKit e grava o log da serial nesse arquivo. |
-| `tools/backend-teste.mjs` | Backend de teste em Node: recebe o POST da placa, confere o JSON e grava cada leitura. |
+| `tools/backend-teste.mjs` | Backend de teste em Node: recebe o POST da placa, confere o JSON e grava cada leitura. Sobe na `ET_PORTA` do `.env`. |
+| `tools/env_pio.py` e `tools/env_config.py` | Antes de cada build, leem o `.env` da raiz, conferem os valores e geram o header com o Wi-Fi, a URL do backend e os limites. |
 
 ## 7. Os cálculos, com números
 
@@ -355,13 +356,13 @@ estourar.
 
 | Quero... | Mexa em |
 |---|---|
-| mudar a meta diária ou o limite de potência | `include/energy_config.h` |
-| usar em rede de 127 V | `CFG_NOMINAL_VOLTAGE` em `include/energy_config.h` |
+| mudar a meta diária ou o limite de potência | `ET_META_DIARIA_WH` e `ET_LIMITE_POTENCIA_W` no `.env` da raiz (compile e grave de novo) |
+| usar em rede de 127 V | `ET_TENSAO_NOMINAL=127` no `.env` da raiz |
 | trocar o pino do PZEM ou do LED | `include/board_pins.h` (o teste confere as regras do ESP32) |
 | mudar prioridade, período ou deadline | `src/rt/rt_tasks.c` **e** a tabela de `docs/diagrama-tarefas.md` (um teste confere) |
 | mudar o que aparece no relatório | funções `print_*` em `app/energytrack_main.c` |
 | mudar frequência da CPU, tick ou console | `sdkconfig.defaults` (e apague os `sdkconfig.<ambiente>` gerados) |
-| configurar o Wi-Fi e a URL do backend | menuconfig, menu "EnergyTrack - telemetria" (veja o README) |
+| configurar o Wi-Fi e a URL do backend | `.env` da raiz: `ET_WIFI_SSID`, `ET_WIFI_SENHA`, `ET_IP_DO_PC`, `ET_PORTA` (veja o README, seção 6) |
 | mudar o intervalo de envio ao backend | `RT_NET_TASK` em `src/rt/rt_tasks.c` **e** a linha `net` de `docs/diagrama-tarefas.md` |
 
 Depois de mexer, rode os testes (veja o README). Eles avisam se alguma conta,

@@ -32,10 +32,9 @@ Uma captura com o Wi-Fi ligado prova os dois critérios de uma vez.
 
 ## Como capturar
 
-1. Na pasta `energytrack-fw-3.2`, configure o Wi-Fi e a URL do backend
-   (README, seção 6): `CONFIG_ET_WIFI_SSID`, `CONFIG_ET_WIFI_PASSWORD` e
-   `CONFIG_ET_BACKEND_URL` em `sdkconfig.energytrack_fw`, ou pelo menuconfig.
-   Para só o AC-018, pode deixar sem rede.
+1. Configure o Wi-Fi e o endereço do backend no `.env` da raiz do repositório
+   (README, seção 6): `ET_WIFI_SSID`, `ET_WIFI_SENHA`, `ET_IP_DO_PC` e
+   `ET_PORTA`. Para só o AC-018, pode deixar `ET_WIFI_SSID` vazio (sem rede).
 2. Grave o firmware: `pio run -e energytrack_fw -t upload` (ou **Upload** no
    PlatformIO, ambiente `energytrack_fw`). Se a gravação não começar, segure o
    botão BOOT ao conectar.
@@ -48,7 +47,8 @@ Uma captura com o Wi-Fi ligado prova os dois critérios de uma vez.
    node tools/backend-teste.mjs
    ```
 
-   A URL que ele imprime precisa ser a mesma do `CONFIG_ET_BACKEND_URL`.
+   Ele sobe na `ET_PORTA` do `.env`; a URL que ele imprime precisa ser a
+   mesma que o build da placa mostrou (`[.env] backend: ...`).
 5. Feche qualquer monitor serial aberto na porta do DevKit e, em outro
    terminal, rode:
 

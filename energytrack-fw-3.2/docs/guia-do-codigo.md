@@ -42,7 +42,7 @@ sabe C mas está chegando agora no projeto.
 5. Cada etapa tem o tempo cronometrado. Se alguma passar do prazo (deadline),
    o relatório acusa.
 
-Com o Wi-Fi configurado no menuconfig, entra uma sexta peça: a cada 5 s, uma
+Com o Wi-Fi configurado no `.env` da raiz, entra uma sexta peça: a cada 5 s, uma
 tarefa no **outro núcleo** do ESP32 pega a mesma fotografia, monta um **JSON**
 e manda para o **backend** por HTTP POST (feature telemetria-wifi).
 
@@ -52,15 +52,15 @@ e manda para o **backend** por HTTP POST (feature telemetria-wifi).
 
 ```
 energytrack-fw-3.2/
-├── include/        configurações: pinos, recursos do ESP32, metas e limites
+├── include/        configurações: pinos, recursos do ESP32, padrões das metas e limites
+├── config-gerada/  et_env.h, gerado do ../.env a cada build (fora do git)
 ├── src/
 │   ├── hal/        conversa com o hardware: UART, LED, timer, protocolo do PZEM, Wi-Fi, HTTP
 │   ├── proc/       contas: energia, meta, anomalias, JSON da telemetria (C puro)
-│   ├── rt/         tempo real: tabela de tarefas, cronômetro, análise (C puro)
-│   └── Kconfig.projbuild   opções do menuconfig: Wi-Fi e URL do backend
+│   └── rt/         tempo real: tabela de tarefas, cronômetro, análise (C puro)
 ├── app/            os programas: cria as tarefas e liga tudo (FreeRTOS)
 ├── test/           testes no PC (host), ponte com a spec e logs da bancada
-├── tools/          gravação do log serial da placa e backend de teste
+├── tools/          gravação do log serial, backend de teste e o gerador do .env
 └── docs/           esta documentação
 ```
 
@@ -154,10 +154,11 @@ Outros arquivos do build:
 
 | Arquivo | Para que serve |
 |---|---|
-| `platformio.ini` | Fixa a plataforma (`espressif32@8.0.0`, ESP-IDF 6.1), a placa (`esp32dev`), a velocidade do monitor (115200) e cria os dois ambientes. `monitor_rts = 0` e `monitor_dtr = 0` evitam que o monitor segure a placa em reset. `board_build.partitions = partitions_singleapp_large.csv` dá 1,5 MB para a aplicação: com Wi-Fi, HTTP e TLS o firmware passou de 1 MB. |
+| `platformio.ini` | Fixa a plataforma (`espressif32@8.0.0`, ESP-IDF 6.1), a placa (`esp32dev`), a velocidade do monitor (115200) e cria os ambientes (`energytrack_fw`, `energytrack_selftest`, `energytrack_demo`). `extra_scripts = pre:tools/env_pio.py` lê o `.env` antes de cada build. `monitor_rts = 0` e `monitor_dtr = 0` evitam que o monitor segure a placa em reset. `board_build.partitions = partitions_singleapp_large.csv` dá 1,5 MB para a aplicação: com Wi-Fi, HTTP e TLS o firmware passou de 1 MB. |
 | `CMakeLists.txt` (raiz) | Receita padrão de projeto ESP-IDF. Só diz "o projeto se chama `energytrack_fw`". |
-| `src/CMakeLists.txt` | Escolhe as fontes conforme `ET_APP`, diz onde ficam os headers (`../include hal proc rt`), quais componentes do ESP-IDF são usados (UART, GPIO, gptimer, esp_timer, FreeRTOS e, só no `energytrack_fw`, Wi-Fi, netif, eventos, cliente HTTP e mbedtls) e liga `-Wall -Wextra` só no nosso código. |
-| `src/Kconfig.projbuild` | Cria o menu **"EnergyTrack - telemetria"** no menuconfig: `CONFIG_ET_WIFI_SSID`, `CONFIG_ET_WIFI_PASSWORD` e `CONFIG_ET_BACKEND_URL`, vazios por padrão. Os valores vão para `sdkconfig.energytrack_fw`, que não é versionado. |
+| `src/CMakeLists.txt` | Escolhe as fontes conforme `ET_APP`, diz onde ficam os headers (`../include hal proc rt`), quais componentes do ESP-IDF são usados (UART, GPIO, gptimer, esp_timer, FreeRTOS e, só no `energytrack_fw`, Wi-Fi, netif, eventos, cliente HTTP e mbedtls) e liga `-Wall -Wextra` só no nosso código. Também põe `config-gerada/` no caminho de headers só deste componente: os testes no PC não a enxergam e ficam com os padrões. |
+| `include/env_config.h` | Inclui `et_env.h` (o header gerado do `.env`) quando ele existe e, sem ele, deixa `ET_WIFI_SSID`, `ET_WIFI_PASSWORD` e `ET_BACKEND_URL` vazios (rede desligada). `energy_config.h` o inclui primeiro, então os `CFG_*` do `.env` valem sobre os padrões. |
+| `tools/env_pio.py` | Roda antes de cada build (`extra_scripts` do `platformio.ini`): lê o `.env` da raiz e grava `config-gerada/et_env.h`, fora do git, com `ET_WIFI_SSID`, `ET_WIFI_PASSWORD`, `ET_BACKEND_URL` e os `CFG_*` que o `.env` muda. Quem confere e converte é `tools/env_config.py` (Python puro, testado no PC). |
 | `sdkconfig.defaults` | Configuração do ESP-IDF: CPU a 240 MHz, tick do FreeRTOS de 1 ms (1000 Hz), detecção de estouro de pilha, console na UART0 a 115200 bps, watchdog olhando os dois núcleos, flash de 4 MB. Para a rede: tarefa do Wi-Fi e lwIP no núcleo 0, Wi-Fi sem NVS e rádio sem calibração gravada (nada grava na flash). |
 
 ---
@@ -181,7 +182,7 @@ init_task()                   roda no núcleo 1, antes de qualquer outra tarefa
   4. cria as 4 filas          s_q_samples (8), s_q_snapshot (1), s_q_pzem_release (1), s_q_net (1)
   5. rt_monitor_init() x4     um cronômetro por tarefa, com o deadline de rt_tasks.c
   6. cria as 4 tarefas        proc, pzem, status, report (prioridades 5, 3, 2, 1)
-  7. start_network()          confere SSID/senha/URL do menuconfig; se estiverem certos,
+  7. start_network()          confere SSID/senha/URL vindos do .env; se estiverem certos,
                               cria a net NO NÚCLEO 0 e espera (até 3 s) ela ligar o Wi-Fi
   8. acq_timer_start()        liga o timer de 1 s — só agora, com tudo pronto
   9. vTaskDelete(NULL)        a init se apaga
@@ -290,9 +291,12 @@ Ele também tem **duas travas de compilação**:
 
 ### `energy_config.h`: metas e limites
 
-Todos os números que definem "o que é normal". Mudou aqui, muda o
-comportamento inteiro. Quem lê esses valores é só `proc_default_config()` (em
-`processing.c`).
+Os padrões de todos os números que definem "o que é normal". Quem ajusta é o
+`.env` da raiz, em unidades normais (`ET_META_DIARIA_WH`, `ET_TENSAO_NOMINAL`,
+... veja o `.env.example`): o build converte e entrega pelo `env_config.h`, e
+cada `CFG_*` daqui só vale quando o `.env` não o define (ordem: `.env` >
+perfil de demonstração > padrão). Quem lê esses valores é só
+`proc_default_config()` (em `processing.c`).
 
 | Macro | Valor | Usado em | Significado |
 |---|---|---|---|
@@ -544,7 +548,7 @@ ninguém lê um IP pela metade.
 
 #### `bool http_post_init(const char *url)`
 
-Cria **um** cliente HTTP do ESP-IDF para a URL do menuconfig, com
+Cria **um** cliente HTTP do ESP-IDF para a URL que veio do `.env`, com
 `timeout_ms = 3000` e o cabeçalho `Content-Type: application/json`. O cliente
 é reaproveitado em todos os envios: se o backend deixar, a conexão TCP fica
 aberta entre um POST e outro. Para `https://`, `esp_crt_bundle_attach` usa o
@@ -775,7 +779,7 @@ tem 621). Detalhes:
 
 | Função | O que faz |
 |---|---|
-| `telemetry_check_config(ssid, password, url)` | Confere o que veio do menuconfig: SSID presente e com até 32 caracteres, senha vazia ou de 8 a 63, URL começando com `http://` ou `https://` e com host. Devolve `TELEM_CFG_OK` ou o motivo de a rede ficar desligada. |
+| `telemetry_check_config(ssid, password, url)` | Confere o que veio do `.env`: SSID presente e com até 32 caracteres, senha vazia ou de 8 a 63, URL começando com `http://` ou `https://` e com host. Devolve `TELEM_CFG_OK` ou o motivo de a rede ficar desligada. |
 | `telemetry_cfg_reason(cfg)` | O motivo em texto (`"sem SSID"`, `"sem URL do backend"`...). |
 | `telemetry_format_status(st, buf, len)` | Escreve a linha `rede: ...` do relatório (exemplo abaixo). O teste da bancada com rede lê essa linha, então o formato não pode mudar sem mexer em `test/spec/lib/bench.mjs`. |
 
@@ -1155,7 +1159,7 @@ imprime.
   recebe o POST em `/api/leituras`, confere o contrato
   (`problemasDoContrato()`), responde 201 ou 400 e grava cada leitura aceita
   em `test/bench/telemetria-recebida.jsonl`, avisando quando falta um `seq`.
-  Ao subir, imprime a URL a configurar no menuconfig.
+  Sobe na `ET_PORTA` do `.env` e imprime a URL da placa neste PC.
 
 ---
 
@@ -1180,14 +1184,14 @@ onde ele vem:
 
 | Quero... | Mexa em |
 |---|---|
-| Mudar a meta diária, o limite de potência ou as faixas de tensão | `include/energy_config.h` |
-| Usar em rede de 127 V | `CFG_NOMINAL_VOLTAGE` em `include/energy_config.h` |
+| Mudar a meta diária, o limite de potência ou as faixas de tensão | `.env` da raiz (`ET_META_DIARIA_WH`, `ET_LIMITE_POTENCIA_W`, `ET_TENSAO_NOMINAL`); os padrões ficam em `include/energy_config.h` |
+| Usar em rede de 127 V | `ET_TENSAO_NOMINAL=127` no `.env` da raiz |
 | Trocar o pino do PZEM ou do LED | `include/board_pins.h` (o teste confere as regras do ESP32) |
 | Mudar prioridade, período ou deadline | `src/rt/rt_tasks.c` **e** a tabela de `docs/diagrama-tarefas.md` (um teste confere) |
 | Mudar o texto do relatório | Funções `print_*` em `app/energytrack_main.c` (sem mudar o formato da linha `rt t=...`, que o teste de bancada lê) |
 | Mudar como o LED pisca | `proc_led_pattern()` e `led_pattern_level()` em `src/proc/processing.c` |
 | Mudar CPU, tick ou console | `sdkconfig.defaults` (e apague os `sdkconfig.<ambiente>` gerados) |
-| Configurar o Wi-Fi e a URL do backend | `pio run -e energytrack_fw -t menuconfig` → "EnergyTrack - telemetria" (fica em `sdkconfig.energytrack_fw`, fora do git) |
+| Configurar o Wi-Fi e a URL do backend | `.env` da raiz (copiado do `.env.example`, fora do git); compile e grave de novo |
 | Mudar o intervalo de envio | `RT_NET_TASK` em `src/rt/rt_tasks.c` **e** a linha `net` do diagrama |
 | Mudar o JSON enviado | `telemetry_build_json()` em `src/proc/telemetry.c`, o contrato na spec telemetria-wifi, o `test_telemetry.c` e o `problemasDoContrato()` do backend de teste |
 
