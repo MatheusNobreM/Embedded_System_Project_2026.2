@@ -17,10 +17,17 @@ import os
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
-from energytrack_backend.app import criar_app
-from energytrack_backend.core.config import url_do_banco
+# Os testes não leem o .env nem as variáveis ET_* de quem roda (os processos
+# filhos herdam este ambiente). Ficam só as da ponte com o onp-spec.
+for _nome in [k for k in os.environ if k.startswith("ET_") and k not in ("ET_JSON_PLACA", "ET_RESULTADOS")]:
+    del os.environ[_nome]
+os.environ["ET_ENV_ARQUIVO"] = str(Path(__file__).parent / "sem-env-nos-testes.env")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from energytrack_backend.app import criar_app  # noqa: E402
+from energytrack_backend.core.config import url_do_banco  # noqa: E402
 
 EXEMPLO_DO_CONTRATO = {
     "device": "et-a4cf12345678",

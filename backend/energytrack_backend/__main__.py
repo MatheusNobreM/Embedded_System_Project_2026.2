@@ -1,13 +1,28 @@
-"""Sobe o backend no PC: `uv run energytrack-backend [--porta 8080] [--banco arquivo.db]`."""
+"""Sobe o backend no PC: `uv run energytrack-backend [--porta 8080] [--banco arquivo.db]`.
+
+Sem argumentos, porta e banco vêm do .env da raiz do repositório (ET_PORTA,
+ET_BANCO), o mesmo que a placa usa. No Docker (ET_EM_CONTAINER=1), o
+endereço que interessa é o do PC, não o do container.
+"""
 
 import argparse
 import logging
+import os
 import socket
 
 import uvicorn
 
 from .app import criar_app
-from .core.config import PORTA_PADRAO, ROTA_LEITURAS, caminho_do_banco, url_do_banco
+from .core.config import (
+    ROTA_LEITURAS,
+    ConfiguracaoInvalida,
+    arquivo_env,
+    caminho_do_banco,
+    carregar_env,
+    porta,
+    url_da_placa,
+    url_do_banco,
+)
 
 
 def enderecos_locais() -> list[str]:
@@ -33,11 +48,17 @@ def main(argv: list[str] | None = None) -> None:
         prog="energytrack-backend",
         description="Backend do EnergyTrack: recebe as leituras da placa e serve a API do app.",
     )
-    parser.add_argument("--porta", type=int, default=PORTA_PADRAO, help=f"porta HTTP (padrão {PORTA_PADRAO})")
-    parser.add_argument("--banco", help="arquivo SQLite (padrão: ET_BANCO ou backend/dados/energytrack.db)")
+    parser.add_argument("--porta", type=int, help="porta HTTP (padrão: ET_PORTA do .env, ou 8080)")
+    parser.add_argument("--banco", help="arquivo SQLite (padrão: ET_BANCO do .env, ou backend/dados/energytrack.db)")
     args = parser.parse_args(argv)
-    if not 1 <= args.porta <= 65535:
-        parser.error(f"porta inválida: {args.porta}")
+
+    env = carregar_env()
+    try:
+        porta_http = porta(args.porta, env)
+    except ConfiguracaoInvalida as e:
+        parser.error(f"porta inválida no .env: {e}")
+    if not 1 <= porta_http <= 65535:
+        parser.error(f"porta inválida: {porta_http}")
 
     # Uma linha por leitura recebida ou recusada (services/telemetria.py, api/erros.py).
     saida = logging.StreamHandler()
@@ -47,22 +68,46 @@ def main(argv: list[str] | None = None) -> None:
     log.setLevel(logging.INFO)
     log.propagate = False
 
-    caminho = caminho_do_banco(args.banco)
+    caminho = caminho_do_banco(args.banco, env)
     app = criar_app(url_do_banco(caminho))
+    no_container = os.environ.get("ET_EM_CONTAINER") == "1"
 
-    print(f"EnergyTrack backend na porta {args.porta}")
+    print(f"EnergyTrack backend na porta {porta_http}")
+    if no_container:
+        print("  configuração: variáveis do docker compose (do .env da raiz)")
+    elif arquivo_env().is_file():
+        print(f"  configuração: {arquivo_env()}")
+    else:
+        print("  configuração: sem .env, usando os padrões (copie o .env.example da raiz para .env)")
     print(f"  banco: {caminho} (migrações na versão {app.state.versao_banco})")
-    ips = enderecos_locais()
-    if not ips:
-        print("  nenhum endereço de rede encontrado: o PC está conectado?")
-        ips = ["IP-DO-PC"]
-    for ip in ips:
-        print(f"  URL para o menuconfig (CONFIG_ET_BACKEND_URL): http://{ip}:{args.porta}{ROTA_LEITURAS}")
-    print(f"  documentação da API: http://localhost:{args.porta}/docs")
+
+    url, avisos = url_da_placa(env, porta_http)
+    if url:
+        print(f"  URL que a placa usa (do .env): {url}")
+    if no_container:
+        # O IP do container (172.x) não serve: a placa e o app chegam pelo IP do PC.
+        print("  rodando no Docker: a placa e o app usam o IP do PC (ET_IP_DO_PC no .env), não o do container")
+        if not url:
+            print("  preencha ET_IP_DO_PC no .env com o IP do PC (ipconfig) e grave a placa de novo")
+        print(f"  API para o app: http://<IP do PC>:{porta_http}  (neste PC: http://localhost:{porta_http})")
+    else:
+        ips = enderecos_locais()
+        if not ips:
+            print("  nenhum endereço de rede encontrado: o PC está conectado?")
+            ips = ["IP-DO-PC"]
+        ip_env = env.get("ET_IP_DO_PC", "").strip()
+        if url and ip_env and "ET_BACKEND_URL" not in env and ip_env not in ips and ips != ["IP-DO-PC"]:
+            avisos.append(f"ET_IP_DO_PC={ip_env} não é um IP deste PC agora (o IP mudou?): corrija o .env e grave a placa")
+        for ip in ips:
+            print(f"  URL para a placa neste PC: http://{ip}:{porta_http}{ROTA_LEITURAS}")
+        print(f"  API para o app: http://{ips[0]}:{porta_http}")
+    for aviso in avisos:
+        print(f"  AVISO: {aviso}")
+    print(f"  documentação da API: http://localhost:{porta_http}/docs")
     print("Ctrl+C para parar.", flush=True)
 
     # Sem o log de acesso do uvicorn: a linha de cada leitura já diz o que chegou.
-    uvicorn.run(app, host="0.0.0.0", port=args.porta, access_log=False)
+    uvicorn.run(app, host="0.0.0.0", port=porta_http, access_log=False)
 
 
 if __name__ == "__main__":

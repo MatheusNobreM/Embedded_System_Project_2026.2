@@ -3,13 +3,14 @@
 // Wi-Fi, confere o contrato do JSON e grava cada leitura aceita.
 //
 // Uso (na pasta energytrack-fw-3.2):
-//   node tools/backend-teste.mjs                  porta 8080
+//   node tools/backend-teste.mjs                  porta ET_PORTA do .env (ou 8080)
 //   node tools/backend-teste.mjs --porta 9000
 //   node tools/backend-teste.mjs --arquivo outro.jsonl   (não mexe na evidência da bancada)
 //
-// Na placa, configure no menuconfig a URL que este script imprime ao subir
-// (http://<ip-deste-pc>:8080/api/leituras). O PC e o ESP32 precisam estar na
-// mesma rede; no Windows, permita o Node no firewall quando ele perguntar.
+// A porta vem do mesmo .env da raiz que a placa usa (ET_PORTA; ordem: --porta
+// > variável de ambiente > .env > 8080), então a URL gravada na placa já
+// aponta para cá. O PC e o ESP32 precisam estar na mesma rede; no Windows,
+// permita o Node no firewall quando ele perguntar.
 //
 // Rotas:
 //   POST /api/leituras         201 = aceito e gravado · 400 = fora do contrato
@@ -23,7 +24,7 @@
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const FW_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -320,6 +321,37 @@ export function criarServidor({
   return server;
 }
 
+/* ------------------------------------------------------------------ .env -- */
+/**
+ * NOME=valor por linha, no formato que o python-dotenv e o docker compose
+ * entendem: # comenta a linha, " #" depois de um valor sem aspas comenta o
+ * resto, 'aspas' e "aspas" guardam o valor exato. Linha inválida é ignorada.
+ */
+export function lerEnv(texto) {
+  const valores = {};
+  for (const linha of texto.replace(/^﻿/, "").split(/\r?\n/)) {
+    if (linha.trim().startsWith("#")) continue;
+    const m = linha.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+    if (!m) continue;
+    const aspas = m[2].match(/^(['"])(.*?)\1\s*(#.*)?$/);
+    valores[m[1]] = aspas ? aspas[2] : m[2].split(/\s+#/)[0].trim();
+  }
+  return valores;
+}
+
+/**
+ * Porta: --porta, senão a variável ET_PORTA, senão a ET_PORTA do .env
+ * (ET_ENV_ARQUIVO ou o .env da raiz), senão 8080. Valor vazio conta como ausente.
+ */
+export function portaConfigurada(argumento, ambiente = process.env) {
+  if (argumento !== undefined) return { porta: Number(argumento), origem: "--porta" };
+  if (ambiente.ET_PORTA) return { porta: Number(ambiente.ET_PORTA), origem: "variável ET_PORTA" };
+  const arquivo = ambiente.ET_ENV_ARQUIVO || path.join(FW_DIR, "..", ".env");
+  const doEnv = existsSync(arquivo) ? lerEnv(readFileSync(arquivo, "utf-8")).ET_PORTA : undefined;
+  if (doEnv) return { porta: Number(doEnv), origem: `ET_PORTA de ${arquivo}` };
+  return { porta: 8080, origem: "padrão" };
+}
+
 /* ---------------------------------------------------------------- main -- */
 function enderecosLocais() {
   return Object.values(os.networkInterfaces())
@@ -334,25 +366,25 @@ function opcao(nome) {
 }
 
 function main() {
-  const porta = Number(opcao("--porta") ?? 8080);
+  const { porta, origem } = portaConfigurada(opcao("--porta"));
   const arquivo = path.resolve(opcao("--arquivo") ?? ARQUIVO_PADRAO);
   if (!Number.isInteger(porta) || porta <= 0 || porta > 65535) {
     console.error(
-      "porta inválida — uso: node tools/backend-teste.mjs [--porta 8080] [--arquivo saida.jsonl]",
+      `porta inválida (${origem}) — uso: node tools/backend-teste.mjs [--porta 8080] [--arquivo saida.jsonl]`,
     );
     process.exit(2);
   }
   const server = criarServidor({ arquivo });
   server.listen(porta, "0.0.0.0", () => {
     console.log(
-      `backend de teste ouvindo na porta ${porta}; gravando em ${path.relative(process.cwd(), arquivo)}`,
+      `backend de teste ouvindo na porta ${porta} (${origem}); gravando em ${path.relative(process.cwd(), arquivo)}`,
     );
     const ips = enderecosLocais();
     if (ips.length === 0)
       console.log("nenhum endereço de rede encontrado: o PC está conectado?");
     for (const ip of ips)
       console.log(
-        `  URL para o menuconfig (CONFIG_ET_BACKEND_URL): http://${ip}:${porta}${ROTA}`,
+        `  URL para a placa neste PC: http://${ip}:${porta}${ROTA}`,
       );
     console.log("Ctrl+C para parar.\n");
   });

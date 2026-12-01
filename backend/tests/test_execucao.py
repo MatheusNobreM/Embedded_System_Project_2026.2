@@ -67,9 +67,9 @@ def backend_rodando(tmp_path):
 def test_um_comando_sobe_o_backend_e_mostra_a_url(backend_rodando):
     porta, base, saida = backend_rodando["porta"], backend_rodando["base"], "".join(backend_rodando["saida"])
 
-    # A URL para o menuconfig, com o IP do PC (ou o aviso de que não há rede).
+    # A URL para a placa, com o IP do PC (ou o aviso de que não há rede).
     urls = re.findall(rf"http://(\d+\.\d+\.\d+\.\d+|IP-DO-PC):{porta}/api/leituras", saida)
-    assert urls, f"o backend não imprimiu a URL para o menuconfig:\n{saida}"
+    assert urls, f"o backend não imprimiu a URL para a placa:\n{saida}"
 
     # Escuta em todas as interfaces: responde pelo loopback e pelo IP impresso.
     for ip in [u for u in urls if u != "IP-DO-PC"]:
