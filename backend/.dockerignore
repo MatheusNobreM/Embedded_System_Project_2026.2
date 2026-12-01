@@ -1,0 +1,8 @@
+# Só o necessário para rodar entra na imagem (veja o Dockerfile).
+.venv/
+dados/
+*.db
+**/__pycache__/
+.pytest_cache/
+tests/
+.env

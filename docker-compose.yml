@@ -1,0 +1,34 @@
+# Backend do EnergyTrack no Docker, com o mesmo .env da raiz que a placa usa.
+#
+#   cp .env.example .env          (e preencha: ET_PORTA, ET_IP_DO_PC, ...)
+#   docker compose up --build     API em http://localhost:<ET_PORTA>
+#   docker compose down           para (o banco continua no volume "dados")
+#
+# O compose lê o .env sozinho para preencher os ${...} abaixo. O container
+# recebe só o que o backend usa: a senha do Wi-Fi não entra nele.
+name: energytrack
+
+services:
+  backend:
+    build: ./backend
+    environment:
+      ET_PORTA: ${ET_PORTA:-8080}
+      ET_IP_DO_PC: ${ET_IP_DO_PC:-}
+      ET_BACKEND_URL: ${ET_BACKEND_URL:-}
+      ET_BANCO: /app/dados/energytrack.db
+      ET_EM_CONTAINER: "1"
+    # A mesma porta dentro e fora: a URL que a placa usa é a mesma com uv ou Docker.
+    ports:
+      - "${ET_PORTA:-8080}:${ET_PORTA:-8080}"
+    volumes:
+      - dados:/app/dados
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['ET_PORTA'] + '/', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  dados:
