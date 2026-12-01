@@ -7,6 +7,9 @@ sdkconfig.*.old
 dependencies.lock
 managed_components
 
+# Header gerado a partir do .env (tem a senha do Wi-Fi): tools/env_pio.py
+config-gerada/
+
 # Testes em C no PC
 build-host
 

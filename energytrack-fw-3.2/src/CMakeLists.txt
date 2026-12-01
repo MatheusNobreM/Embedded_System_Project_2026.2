@@ -4,7 +4,7 @@
 #   energytrack -> WPS 3.1, aquisição e processamento em tempo real, e a
 #                  telemetria pelo Wi-Fi (tarefa net no núcleo 0)
 #   selftest    -> WPS 3.2, self-test do PZEM, LED e log serial (sem rede)
-# As opções do menuconfig (Wi-Fi e URL do backend) ficam em Kconfig.projbuild.
+# Wi-Fi, URL do backend e limites do medidor vêm do .env da raiz (include/env_config.h).
 if(NOT DEFINED ET_APP)
     set(ET_APP energytrack)
 endif()
@@ -47,6 +47,13 @@ idf_component_register(
     INCLUDE_DIRS ../include hal proc rt
     REQUIRES ${ET_REQUIRES}
 )
+
+# Configuração do .env: tools/env_pio.py (extra_script do platformio.ini) grava
+# config-gerada/et_env.h antes do build. Só este componente vê a pasta: os
+# testes em C no PC não a enxergam e ficam com os padrões de energy_config.h.
+set(ET_ENV_DIR ${CMAKE_CURRENT_LIST_DIR}/../config-gerada)
+file(MAKE_DIRECTORY ${ET_ENV_DIR})
+target_include_directories(${COMPONENT_LIB} PRIVATE ${ET_ENV_DIR})
 
 # Avisos rigorosos só nos fontes do projeto: o ESP-IDF compila junto, mas não é nosso.
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra)

@@ -1,3 +1,6 @@
 # Ferramentas locais (skill do Claude Code e artefatos do onp-spec)
 .claude/
 .spec/
+
+# Configuração local: Wi-Fi, senha, IP do PC (modelo versionado: .env.example)
+.env

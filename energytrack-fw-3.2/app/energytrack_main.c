@@ -16,7 +16,7 @@
  *   report    1     1    periódica, 2 s                   soft      console (UART0)
  *   net       0     2    periódica, 5 s                   soft      Wi-Fi e cliente HTTP
  *
- * Sem SSID ou URL do backend no menuconfig, a net não é criada e o firmware
+ * Sem SSID ou URL do backend no .env (include/env_config.h), a net não é criada e o firmware
  * roda sem rede. Números em src/rt/rt_tasks.c; diagrama em docs/diagrama-tarefas.md.
  * Cada job tem tempo de resposta medido (liberação -> término) contra o
  * deadline; o relatório traz a linha "rt t=..." e, depois de 10 min sem
@@ -36,6 +36,7 @@
 
 #include "acq_timer.h"
 #include "board_init.h"
+#include "env_config.h"
 #include "http_post.h"
 #include "processing.h"
 #include "pzem_link.h"
@@ -198,7 +199,7 @@ static void net_task(void *arg)
 
     char device[TELEMETRY_DEVICE_MAX];
     wifi_link_device_id(device, sizeof device);
-    if (!wifi_link_start(CONFIG_ET_WIFI_SSID, CONFIG_ET_WIFI_PASSWORD) || !http_post_init(CONFIG_ET_BACKEND_URL)) {
+    if (!wifi_link_start(ET_WIFI_SSID, ET_WIFI_PASSWORD) || !http_post_init(ET_BACKEND_URL)) {
         st.cfg = TELEM_CFG_FALHA_INICIO;
     }
     xQueueOverwrite(s_q_net, &st);
@@ -381,7 +382,7 @@ static TaskHandle_t create_task_or_die(TaskFunction_t fn, const char *name, uint
 }
 
 /*
- * Rede: confere a configuração do menuconfig. Sem SSID ou URL válidos, a net
+ * Rede: confere a configuração do .env (gerada no build). Sem SSID ou URL válidos, a net
  * nem é criada e o relatório mostra o motivo. Com eles, a net liga o Wi-Fi
  * no núcleo 0 e o init espera ela avisar antes de ligar o timer do PZEM:
  * a partida do rádio (calibração, alocações) termina antes do primeiro job medido.
@@ -391,7 +392,7 @@ static void start_network(void)
     telemetry_status_t net;
     memset(&net, 0, sizeof net);
     telemetry_stats_init(&net.stats);
-    net.cfg = telemetry_check_config(CONFIG_ET_WIFI_SSID, CONFIG_ET_WIFI_PASSWORD, CONFIG_ET_BACKEND_URL);
+    net.cfg = telemetry_check_config(ET_WIFI_SSID, ET_WIFI_PASSWORD, ET_BACKEND_URL);
     xQueueOverwrite(s_q_net, &net);
     if (net.cfg != TELEM_CFG_OK) {
         printf("[init] rede desligada: %s\n", telemetry_cfg_reason(net.cfg));

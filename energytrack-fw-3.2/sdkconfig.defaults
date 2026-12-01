@@ -41,4 +41,5 @@ CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
 # CONFIG_ESP_WIFI_NVS_ENABLED is not set
 # CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE is not set
 # SSID, senha e URL do backend NÃO entram aqui (este arquivo é versionado):
-# ficam no menuconfig, menu "EnergyTrack - telemetria" (src/Kconfig.projbuild).
+# vêm do .env da raiz do repositório, pelo header que o build gera
+# (tools/env_pio.py -> config-gerada/et_env.h, fora do git).

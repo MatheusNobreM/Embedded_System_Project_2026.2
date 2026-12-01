@@ -1,5 +1,6 @@
 // Rede (US-008, US-009): a rede fica isolada no núcleo 0, nada dela grava
-// na flash e as credenciais ficam fora do repositório. Confere a
+// na flash e as credenciais (do .env, feature configuracao-env) ficam fora
+// do repositório. Confere a
 // configuração do ESP-IDF e o código; a prova com a placa funcionando é a
 // bancada (AC-028).
 import { test } from 'node:test';
@@ -53,7 +54,7 @@ test('@spec:AC-026 — a rede fica isolada no núcleo 0 e não grava na flash', 
   if (existsSync(generated)) {
     assert.deepEqual(missing(readFileSync(generated, 'utf-8'), NETWORK_CONFIG), [],
       'sdkconfig.energytrack_fw é de antes da rede: renomeie (ou apague) e compile de novo, ' +
-      'para ele ser refeito a partir do sdkconfig.defaults (as opções CONFIG_ET_* do Wi-Fi precisam ser preenchidas de novo)');
+      'para ele ser refeito a partir do sdkconfig.defaults (o Wi-Fi vem do .env e não se perde)');
   }
 
   const main = read('app/energytrack_main.c');
@@ -69,27 +70,31 @@ test('@spec:AC-026 — a rede fica isolada no núcleo 0 e não grava na flash', 
 });
 
 test('@spec:AC-027 — sem rede configurada o firmware avisa o motivo e segue sem Wi-Fi', () => {
-  // Credenciais vêm do menuconfig, vazias por padrão.
-  const kconfig = read('src/Kconfig.projbuild');
+  // Credenciais vêm só do .env, pelo header gerado no build; sem ele, vazias.
+  const env = read('include/env_config.h');
   for (const opt of ['ET_WIFI_SSID', 'ET_WIFI_PASSWORD', 'ET_BACKEND_URL']) {
-    const block = kconfig.match(new RegExp(`config ${opt}\\b[\\s\\S]*?(?=\\n\\s*config |\\nendmenu)`));
-    assert.ok(block, `${opt} não está em src/Kconfig.projbuild`);
-    assert.match(block[0], /default ""/, `${opt} precisa vir vazio por padrão`);
+    assert.match(env, new RegExp(`#ifndef ${opt}\\s+#define ${opt}\\s+""`), `${opt} precisa vir vazio sem o .env`);
   }
+  assert.ok(!existsSync(path.join(FW_DIR, 'src/Kconfig.projbuild')), 'o menuconfig saiu: o .env é a fonte única do Wi-Fi');
+  const leemSdkconfig = firmwareSources().filter((f) => /CONFIG_ET_/.test(read(f)));
+  assert.deepEqual(leemSdkconfig, [], 'nenhum fonte pode ler o Wi-Fi ou a URL do sdkconfig (CONFIG_ET_*)');
   assert.doesNotMatch(read('sdkconfig.defaults'), /^CONFIG_ET_/m, 'o sdkconfig.defaults é versionado: SSID, senha e URL não podem estar nele');
 
-  // O sdkconfig com os valores fica fora do git.
+  // O .env, o header gerado e os sdkconfig gerados ficam fora do git.
   const ignored = read('.gitignore').split(/\r?\n/).map((l) => l.trim());
   assert.ok(ignored.includes('sdkconfig.energytrack_fw'), '.gitignore precisa deixar sdkconfig.energytrack_fw de fora');
-  const tracked = spawnSync('git', ['ls-files', '--', 'sdkconfig.energytrack_fw', 'sdkconfig.energytrack_selftest'], {
+  assert.ok(ignored.includes('config-gerada/'), '.gitignore precisa deixar config-gerada/ (header com a senha) de fora');
+  const raiz = readFileSync(path.join(FW_DIR, '..', '.gitignore'), 'utf-8').split(/\r?\n/).map((l) => l.trim());
+  assert.ok(raiz.includes('.env'), 'o .gitignore da raiz precisa deixar o .env de fora');
+  const tracked = spawnSync('git', ['ls-files', '--', 'sdkconfig.energytrack_fw', 'sdkconfig.energytrack_selftest', 'config-gerada', '../.env'], {
     cwd: FW_DIR, encoding: 'utf-8',
   });
   assert.equal(tracked.status, 0, `git ls-files falhou: ${tracked.stderr}`);
-  assert.equal(tracked.stdout.trim(), '', 'um sdkconfig gerado (com as credenciais) está versionado');
+  assert.equal(tracked.stdout.trim(), '', 'um arquivo com as credenciais (.env, header gerado ou sdkconfig) está versionado');
 
   // A rede só sobe com a configuração conferida; senão a net nem é criada.
   const start = functionBody(read('app/energytrack_main.c'), 'static void start_network(');
-  assert.match(start, /telemetry_check_config\(CONFIG_ET_WIFI_SSID, CONFIG_ET_WIFI_PASSWORD, CONFIG_ET_BACKEND_URL\)/);
+  assert.match(start, /telemetry_check_config\(ET_WIFI_SSID, ET_WIFI_PASSWORD, ET_BACKEND_URL\)/);
   const bail = start.indexOf('if (net.cfg != TELEM_CFG_OK)');
   const create = start.indexOf('create_task_on_core(net_task');
   assert.ok(bail >= 0 && create > bail && /return;/.test(start.slice(bail, create)),

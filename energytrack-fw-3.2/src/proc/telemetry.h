@@ -91,7 +91,7 @@ typedef enum {
     TELEM_CFG_FALHA_INICIO,   /* configuração certa, mas o Wi-Fi ou o cliente HTTP não iniciou */
 } telemetry_cfg_t;
 
-/** Confere SSID, senha e URL do backend (vindos do menuconfig). */
+/** Confere SSID, senha e URL do backend (vindos do .env, pelo build). */
 telemetry_cfg_t telemetry_check_config(const char *ssid, const char *password, const char *url);
 
 /** Motivo legível de a rede estar desligada (ASCII, para o console). */
