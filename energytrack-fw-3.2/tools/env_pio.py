@@ -19,6 +19,7 @@ Import("env")  # noqa: F821 (SCons injeta Import e env)
 
 PROJECT_DIR = Path(env.subst("$PROJECT_DIR"))  # noqa: F821
 sys.path.insert(0, str(PROJECT_DIR / "tools"))
+sys.dont_write_bytecode = True   # sem tools/__pycache__ no repositório
 import env_config  # noqa: E402
 
 DESTINO = PROJECT_DIR / "config-gerada" / "et_env.h"
