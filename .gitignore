@@ -4,3 +4,10 @@
 
 # Configuração local: Wi-Fi, senha, IP do PC (modelo versionado: .env.example)
 .env
+# Android Studio
+android-app/.gradle/
+android-app/.idea/
+android-app/.kotlin/
+android-app/local.properties
+android-app/**/build/
+*.iml
