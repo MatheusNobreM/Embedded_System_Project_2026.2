@@ -235,6 +235,6 @@ Projeto desenvolvido por estudantes de Engenharia da Computação da UFC — Cam
 - [PlatformIO](https://docs.platformio.org/)
 - [FastAPI](https://fastapi.tiangolo.com/)
 - [Android Developers](https://developer.android.com/)
-- [PZEM-004T] (https://innovatorsguru.com/wp-content/uploads/2019/06/PZEM-004T-V3.0-Datasheet-User-Manual.pdf)
+- [PZEM-004T](https://innovatorsguru.com/wp-content/uploads/2019/06/PZEM-004T-V3.0-Datasheet-User-Manual.pdf)
 
 ---
